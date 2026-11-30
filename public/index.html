@@ -184,7 +184,19 @@ const sfx = {
 /* ================= input ================= */
 const keys = {};
 let joy = null;
-function setPaused(v) { paused = v; joy = null; coinShow = S.coins; for (const k in keys) keys[k] = 0; if (v) save(); last = performance.now(); }
+let confirmReset = false, restartBox = { x: 0, y: 0, w: 0, h: 0 }, resetYesBox = { x: 0, y: 0, w: 0, h: 0 }, resetNoBox = { x: 0, y: 0, w: 0, h: 0 };
+// Starts a brand-new game. Paid items (Golden Kibanda) and analytics flags are kept.
+function restartGame() {
+  const keep = { gold: S.gold || 0, refs: S.refs || [], ev: S.ev || {} };
+  applySave(Object.assign({ coins: 10, st: [1, 0, 0, 0], tut: 0, helper: keep.gold ? 1 : 0, stock: [0, 0, 0, 0], carry: [] }, keep));
+  P.x = 200; P.y = 660; P.carry = [];
+  jiko.st = "cook"; jiko.t = 0; jiko.n = 0;
+  mat = null; banner = null; streak = 0; matT = 45; spawnT = 1.5; floats = []; parts = []; padKey = null;
+  confirmReset = false; save(); track("restart");
+  setPaused(false);
+  toast = { txt: "New game started", t: 0 };
+}
+function setPaused(v) { paused = v; confirmReset = false; joy = null; coinShow = S.coins; for (const k in keys) keys[k] = 0; if (v) save(); last = performance.now(); }
 function muteBtn() { return { x: W - 56, y: 14, w: 42, h: 42 }; }
 function pauseBtn() { return { x: W - 106, y: 14, w: 42, h: 42 }; }
 const inBox = (x, y, b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;
@@ -192,6 +204,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(); audioInit();
   if (shopOpen) { if (k === "escape") closeShop(); return; }
   if (summary) { if ((k === "enter" || k === " ") && summary.t > .6) nextDay(); e.preventDefault(); return; }
+  if (confirmReset) { if (k === "escape") confirmReset = false; e.preventDefault(); return; }
   if (k === "p" || k === "escape") { setPaused(!paused); e.preventDefault(); return; }
   if (paused) { if (k === "enter" || k === " ") { setPaused(false); e.preventDefault(); } return; }
   keys[k] = 1;
@@ -203,7 +216,11 @@ cv.addEventListener("pointerdown", e => {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   if (inBox(x, y, muteBtn())) { muted = !muted; try { localStorage.setItem(SAVE_KEY + "-mute", muted ? "1" : "0"); } catch (err) {} return; }
   if (summary) { if (summary.shopBtn && inBox(x, y, summary.shopBtn)) { openShop(); return; } if (summary.t > .6) nextDay(); return; }
-  if (paused) { setPaused(false); return; }
+  if (paused) {
+    if (confirmReset) { if (inBox(x, y, resetYesBox)) restartGame(); else if (inBox(x, y, resetNoBox)) confirmReset = false; return; }
+    if (inBox(x, y, restartBox)) { confirmReset = true; return; }
+    setPaused(false); return;
+  }
   if (inBox(x, y, { x: 12, y: 14, w: 150, h: 42 })) { openShop(); return; }
   if (inBox(x, y, pauseBtn())) { setPaused(true); return; }
   joy = { id: e.pointerId, ox: x, oy: y, x, y };
@@ -892,6 +909,28 @@ function drawPause() {
   g.fillStyle = "#fff"; g.beginPath(); g.moveTo(b.x + b.w / 2 - 56, b.y + 17); g.lineTo(b.x + b.w / 2 - 56, b.y + 37); g.lineTo(b.x + b.w / 2 - 40, b.y + 27); g.closePath(); g.fill();
   text("Resume", b.x + b.w / 2 + 12, b.y + 28, 20, "#fff", "center", 900);
   text("Tap anywhere or press P to continue", W / 2, b.y + b.h + 26, 12.5, "rgba(255,255,255,.7)", "center", 600);
+  // restart button
+  const rw = Math.min(200, W - 64);
+  restartBox = { x: (W - rw) / 2, y: b.y + b.h + 52, w: rw, h: 42 };
+  g.strokeStyle = "rgba(255,138,128,.9)"; g.lineWidth = 2; rr(restartBox.x, restartBox.y, rw, 42, 21); g.stroke();
+  text("Restart game", W / 2, restartBox.y + 21, 15, "#ffb3ab", "center", 800);
+  if (!confirmReset) return;
+  // "are you sure?" card
+  g.fillStyle = "rgba(20,8,3,.6)"; g.fillRect(0, 0, W, H);
+  const cw = Math.min(W - 32, 340), ch = S.gold ? 214 : 194, x0 = (W - cw) / 2, y0 = (H - ch) / 2;
+  g.fillStyle = "#fff8ec"; rr(x0, y0, cw, ch, 18); g.fill();
+  text("Start a new game?", W / 2, y0 + 34, 20, "#2b160a", "center", 900);
+  g.font = "600 14px " + FONT;
+  const lines = wrapLines("Your coins, stalls, upgrades and days will be lost. This can't be undone.", cw - 40);
+  if (S.gold) lines.push("Golden Kibanda stays yours.");
+  lines.forEach((l, k) => text(l, W / 2, y0 + 66 + k * 20, 14, k === lines.length - 1 && S.gold ? "#8a6100" : "#5d4030", "center", 600));
+  const bw = (cw - 52) / 2, by = y0 + ch - 62;
+  resetNoBox = { x: x0 + 20, y: by, w: bw, h: 44 };
+  resetYesBox = { x: x0 + 32 + bw, y: by, w: bw, h: 44 };
+  g.fillStyle = "#eadfcf"; rr(resetNoBox.x, by, bw, 44, 22); g.fill();
+  text("Cancel", resetNoBox.x + bw / 2, by + 22, 16, "#2b160a", "center", 800);
+  g.fillStyle = "#c62f22"; rr(resetYesBox.x, by, bw, 44, 22); g.fill();
+  text("Start over", resetYesBox.x + bw / 2, by + 22, 16, "#fff", "center", 900);
 }
 function drawSummary() {
   const sm = summary, ds = sm.ds;
@@ -1050,7 +1089,7 @@ if (!PORTAL && "serviceWorker" in navigator && location.protocol === "https:") n
 
 // test / debug hook
 window.KE = { S, P, stock, jiko, get custs() { return custs; }, get thief() { return thief; }, get summary() { return summary; }, get streak() { return streak; },
-  startMatatu, spawnThief, endDay, nextDay, openShop, closeShop, grant, save, setPaused, solids, blocked, get paused() { return paused; } };
+  startMatatu, spawnThief, endDay, nextDay, openShop, closeShop, grant, restartGame, get confirmReset() { return confirmReset; }, save, setPaused, solids, blocked, get paused() { return paused; } };
 </script>
 </body>
 </html>
