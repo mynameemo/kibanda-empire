@@ -66,16 +66,16 @@ const FONT = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
 // Tomatoes are the most valuable item.
 const PROD = [
   { name: "Tomatoes", price: 12, cost: 0,   can: ["#d84a35", "#fff1e3"] },
-  { name: "Sukuma",   price: 8,  cost: 120, can: ["#3f8f3a", "#effbe6"] },
-  { name: "Mandazi",  price: 10, cost: 360, can: ["#e39a24", "#fff6dc"] },
-  { name: "Airtime",  price: 11, cost: 800, can: ["#2a6fc4", "#e6f0ff"] },
+  { name: "Sukuma",   price: 8,  cost: 160, can: ["#3f8f3a", "#effbe6"] },
+  { name: "Mandazi",  price: 10, cost: 450, can: ["#e39a24", "#fff6dc"] },
+  { name: "Airtime",  price: 11, cost: 1000, can: ["#2a6fc4", "#e6f0ff"] },
 ];
 const STALL_X = [300, 480, 660, 840], STALL_Y = 470, SUP_Y = 215, STAND_Y = 548;
 const TILL = { x: 130, y: 490 }, CASH = { x: 130, y: 432 };
 const MAXST = 8;
-const CAP = [4, 6, 8, 11, 14], CAPC = [100, 300, 750, 1600];
-const SPD = [155, 185, 215, 250], SPDC = [120, 350, 800];
-const HELPER_COST = 900, CASHIER_COST = 1500;
+const CAP = [4, 6, 8, 11, 14], CAPC = [150, 400, 950, 2000];
+const SPD = [155, 185, 215, 250], SPDC = [150, 450, 1000];
+const HELPER_COST = 1200, CASHIER_COST = 2000;
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
 
 /* ================= save ================= */
@@ -529,7 +529,7 @@ const TUT = [
   { t: "Walk to the tomato crate to pick up tomatoes", tg: () => [STALL_X[0], SUP_Y - 52], done: () => P.carry.length > 0 },
   { t: "Bring them to your stall", tg: () => [STALL_X[0], STALL_Y - 92], done: () => stock[0] > 0 },
   { t: "Stand at the M-Pesa till to get paid", tg: () => [CASH.x, CASH.y - 62], done: () => S.served > 0 },
-  { t: "Save 120 coins, then stand on the green circle to open a Sukuma stall", tg: () => [STALL_X[1], STALL_Y - 50], done: () => S.st[1] },
+  { t: "Save 160 coins, then stand on the green circle to open a Sukuma stall", tg: () => [STALL_X[1], STALL_Y - 50], done: () => S.st[1] },
 ];
 function updTut() {
   if (S.tut < TUT.length && TUT[S.tut].done()) {
