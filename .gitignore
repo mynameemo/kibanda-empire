@@ -1,0 +1,7 @@
+# build output (rebuild with: node tools/build-crazygames.mjs)
+dist/
+# local tool folders
+.wrangler/
+node_modules/
+.env
+.dev.vars
