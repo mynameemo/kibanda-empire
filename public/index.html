@@ -196,7 +196,22 @@ function restartGame() {
   setPaused(false);
   toast = { txt: "New game started", t: 0 };
 }
-function setPaused(v) { paused = v; confirmReset = false; joy = null; coinShow = S.coins; for (const k in keys) keys[k] = 0; if (v) save(); last = performance.now(); }
+/* ---------- download / install the game (website only) ---------- */
+let installEvt = null, installHelp = false, downloadBox = { x: 0, y: 0, w: 0, h: 0 };
+let installed = false;
+try { installed = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true; } catch (e) {}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+addEventListener("appinstalled", () => { installed = true; installEvt = null; installHelp = false; toast = { txt: "Kibanda Empire is on your home screen!", t: 0 }; track("installed"); });
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function canOfferInstall() { return !PORTAL && !installed && location.protocol === "https:"; }
+async function doInstall() {
+  track("install-tap");
+  if (installEvt) {
+    const ev = installEvt; installEvt = null;
+    try { ev.prompt(); const c = await ev.userChoice; if (c && c.outcome === "accepted") installed = true; } catch (e) {}
+  } else installHelp = true; // browser has no install button (e.g. iPhone): show the manual steps
+}
+function setPaused(v) { paused = v; confirmReset = false; installHelp = false; joy = null; coinShow = S.coins; for (const k in keys) keys[k] = 0; if (v) save(); last = performance.now(); }
 function muteBtn() { return { x: W - 56, y: 14, w: 42, h: 42 }; }
 function pauseBtn() { return { x: W - 106, y: 14, w: 42, h: 42 }; }
 const inBox = (x, y, b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;
@@ -204,6 +219,7 @@ addEventListener("keydown", e => {
   const k = e.key.toLowerCase(); audioInit();
   if (shopOpen) { if (k === "escape") closeShop(); return; }
   if (summary) { if ((k === "enter" || k === " ") && summary.t > .6) nextDay(); e.preventDefault(); return; }
+  if (installHelp) { installHelp = false; e.preventDefault(); return; }
   if (confirmReset) { if (k === "escape") confirmReset = false; e.preventDefault(); return; }
   if (k === "p" || k === "escape") { setPaused(!paused); e.preventDefault(); return; }
   if (paused) { if (k === "enter" || k === " ") { setPaused(false); e.preventDefault(); } return; }
@@ -217,6 +233,8 @@ cv.addEventListener("pointerdown", e => {
   if (inBox(x, y, muteBtn())) { muted = !muted; try { localStorage.setItem(SAVE_KEY + "-mute", muted ? "1" : "0"); } catch (err) {} return; }
   if (summary) { if (summary.shopBtn && inBox(x, y, summary.shopBtn)) { openShop(); return; } if (summary.t > .6) nextDay(); return; }
   if (paused) {
+    if (installHelp) { installHelp = false; return; }
+    if (!confirmReset && canOfferInstall() && inBox(x, y, downloadBox)) { doInstall(); return; }
     if (confirmReset) { if (inBox(x, y, resetYesBox)) restartGame(); else if (inBox(x, y, resetNoBox)) confirmReset = false; return; }
     if (inBox(x, y, restartBox)) { confirmReset = true; return; }
     setPaused(false); return;
@@ -867,7 +885,7 @@ function draw() {
     g.globalAlpha = a; g.font = "900 16px " + FONT; const tw = g.measureText(toast.txt).width + 36;
     g.fillStyle = "#1b5e20"; rr((W - tw) / 2, H * .24, tw, 38, 19); g.fill(); text(toast.txt, W / 2, H * .24 + 19, 16, "#fff", "center", 900); g.globalAlpha = 1;
   }
-  if (S.tut < TUT.length) {
+  if (S.tut < TUT.length && !paused) {
     const cw = Math.min(W - 24, 440);
     g.font = "800 15px " + FONT;
     const lines = wrapLines(TUT[S.tut].t, cw - 32);
@@ -901,10 +919,11 @@ function draw() {
 function drawPause() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.fillStyle = "rgba(30,14,6,.72)"; g.fillRect(0, 0, W, H);
-  outlined("Paused", W / 2, H / 2 - 70, Math.min(52, W / 8), "#ffcf3f", "#4a148c", 8);
-  text("Day " + S.day + "  ·  Coins " + S.coins + "  ·  Stalls " + nSt() + "/4", W / 2, H / 2 - 18, 15, "#fff", "center", 700);
-  text("Your progress is saved", W / 2, H / 2 + 6, 13, "rgba(255,255,255,.75)", "center", 600);
-  const w = Math.min(240, W - 64), b = { x: (W - w) / 2, y: H / 2 + 30, w, h: 54 };
+  const cy = Math.max(100, Math.min(H / 2, H - 250)); // keeps every button on screen when the screen is short
+  outlined("Paused", W / 2, cy - 70, Math.min(52, W / 8), "#ffcf3f", "#4a148c", 8);
+  text("Day " + S.day + "  ·  Coins " + S.coins + "  ·  Stalls " + nSt() + "/4", W / 2, cy - 18, 15, "#fff", "center", 700);
+  text("Your progress is saved", W / 2, cy + 6, 13, "rgba(255,255,255,.75)", "center", 600);
+  const w = Math.min(240, W - 64), b = { x: (W - w) / 2, y: cy + 30, w, h: 54 };
   g.fillStyle = "#1f9d48"; rr(b.x, b.y, b.w, b.h, 27); g.fill();
   g.fillStyle = "#fff"; g.beginPath(); g.moveTo(b.x + b.w / 2 - 56, b.y + 17); g.lineTo(b.x + b.w / 2 - 56, b.y + 37); g.lineTo(b.x + b.w / 2 - 40, b.y + 27); g.closePath(); g.fill();
   text("Resume", b.x + b.w / 2 + 12, b.y + 28, 20, "#fff", "center", 900);
@@ -914,6 +933,31 @@ function drawPause() {
   restartBox = { x: (W - rw) / 2, y: b.y + b.h + 52, w: rw, h: 42 };
   g.strokeStyle = "rgba(255,138,128,.9)"; g.lineWidth = 2; rr(restartBox.x, restartBox.y, rw, 42, 21); g.stroke();
   text("Restart game", W / 2, restartBox.y + 21, 15, "#ffb3ab", "center", 800);
+  // download (install) button
+  if (canOfferInstall()) {
+    downloadBox = { x: restartBox.x, y: restartBox.y + 54, w: rw, h: 42 };
+    g.fillStyle = "#ffcf3f"; rr(downloadBox.x, downloadBox.y, rw, 42, 21); g.fill();
+    const ax = W / 2 - 62, ay = downloadBox.y + 21;
+    g.strokeStyle = "#4a2a14"; g.lineWidth = 2.6; g.lineCap = "round";
+    g.beginPath(); g.moveTo(ax, ay - 8); g.lineTo(ax, ay + 4); g.moveTo(ax - 5, ay - 1); g.lineTo(ax, ay + 4); g.lineTo(ax + 5, ay - 1); g.moveTo(ax - 7, ay + 8); g.lineTo(ax + 7, ay + 8); g.stroke(); g.lineCap = "butt";
+    text("Download game", W / 2 + 10, ay, 15, "#4a2a14", "center", 900);
+  } else downloadBox = { x: 0, y: 0, w: 0, h: 0 };
+  if (installHelp) {
+    g.fillStyle = "rgba(20,8,3,.6)"; g.fillRect(0, 0, W, H);
+    const cw = Math.min(W - 32, 340), x0 = (W - cw) / 2;
+    const steps = isIOS
+      ? ["1. Tap the Share button in Safari (the square with an arrow).", "2. Choose “Add to Home Screen”, then tap Add."]
+      : ["1. Open your browser menu (⋮ or …).", "2. Choose “Install app” or “Add to Home screen”."];
+    g.font = "600 14px " + FONT;
+    const lines = []; for (const st of steps) lines.push(...wrapLines(st, cw - 40));
+    lines.push(""); lines.push(...wrapLines("It then opens like an app and works without internet.", cw - 40));
+    const ch = 92 + lines.length * 21, y0 = (H - ch) / 2;
+    g.fillStyle = "#fff8ec"; rr(x0, y0, cw, ch, 18); g.fill();
+    text("Download Kibanda Empire", W / 2, y0 + 32, 19, "#2b160a", "center", 900);
+    lines.forEach((l, k) => text(l, x0 + 20, y0 + 64 + k * 21, 14, "#5d4030", "left", 600));
+    text("Tap anywhere to close", W / 2, y0 + ch - 18, 12.5, "#9e6b55", "center", 700);
+    return;
+  }
   if (!confirmReset) return;
   // "are you sure?" card
   g.fillStyle = "rgba(20,8,3,.6)"; g.fillRect(0, 0, W, H);
@@ -1089,7 +1133,7 @@ if (!PORTAL && "serviceWorker" in navigator && location.protocol === "https:") n
 
 // test / debug hook
 window.KE = { S, P, stock, jiko, get custs() { return custs; }, get thief() { return thief; }, get summary() { return summary; }, get streak() { return streak; },
-  startMatatu, spawnThief, endDay, nextDay, openShop, closeShop, grant, restartGame, get confirmReset() { return confirmReset; }, save, setPaused, solids, blocked, get paused() { return paused; } };
+  startMatatu, spawnThief, endDay, nextDay, openShop, closeShop, grant, restartGame, doInstall, get confirmReset() { return confirmReset; }, get installHelp() { return installHelp; }, save, setPaused, solids, blocked, get paused() { return paused; } };
 </script>
 </body>
 </html>
