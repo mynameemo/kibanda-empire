@@ -100,7 +100,13 @@ let streak = 0, tutA = 1, paused = false;
 let spawnT = 1.5, matT = 45, serveT = 0, pickT = 0, dropT = 0, padKey = null, padStand = 0, saveT = 0, time = 0, coinShow = S.coins;
 const specks = Array.from({ length: 260 }, () => [Math.random() * WW, Math.random() * WH, Math.random() * 2.2 + .6, Math.random() < .5]);
 
-function save() { try { S.stock = stock.slice(); S.carry = P.carry.slice(); localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+function save() {
+  S.stock = stock.slice(); S.carry = P.carry.slice();
+  const data = JSON.stringify(S);
+  try { localStorage.setItem(SAVE_KEY, data); } catch (e) {}
+  // CrazyGames build: also save to their cloud (Data Module) so progress follows the player
+  try { if (typeof Ads !== "undefined" && Ads.sdk && Ads.sdk.data) Ads.sdk.data.setItem(SAVE_KEY, data); } catch (e) {}
+}
 // sends each progress event once per player (e.g. "tutorial-2", "open-sukuma")
 function track(name) {
   S.ev = S.ev || {}; if (S.ev[name]) return; S.ev[name] = 1;
@@ -110,12 +116,33 @@ function track(name) {
 /* ================= portal ads (CrazyGames build only) ================= */
 // The CrazyGames build sets window.KE_PORTAL = "crazygames" and loads their SDK. The website build uses the Paystack shop instead.
 const PORTAL = window.KE_PORTAL || "";
-let adPlaying = false, lastPlaying = null;
+let adPlaying = false, lastPlaying = null, sdkMuted = false;
+// replaces the current game with a saved one (used for CrazyGames cloud saves)
+function applySave(s) {
+  if (!s || !Array.isArray(s.st)) return;
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, { coins: 10, st: [1, 0, 0, 0], cap: 0, spd: 0, helper: 0, cashier: 0, served: 0, lost: 0, tut: 0, pp: {}, ev: {}, day: 1, dayT: 0 }, s);
+  if (!S.ds) S.ds = newDayStats();
+  if (!Array.isArray(S.goals) || !S.goals.length) S.goals = makeGoals();
+  const st = Array.isArray(S.stock) && S.stock.length === 4 ? S.stock : [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) stock[i] = clampInt(st[i], 0, MAXST);
+  P.carry = Array.isArray(S.carry) ? S.carry.filter(i => i >= 0 && i < 4 && S.st[i]).slice(0, 14) : [];
+  helper = null; if (S.helper) spawnHelper();
+  custs = []; queue = []; thief = null; summary = null; coinShow = S.coins;
+}
 const Ads = {
   sdk: null,
   async init() {
     if (PORTAL !== "crazygames") return;
-    try { const sdk = window.CrazyGames && window.CrazyGames.SDK; if (!sdk) return; await sdk.init(); this.sdk = sdk; lastPlaying = null; try { sdk.game.loadingStop(); } catch (e) {} } catch (e) {}
+    try {
+      const sdk = window.CrazyGames && window.CrazyGames.SDK; if (!sdk) return;
+      await sdk.init(); this.sdk = sdk; lastPlaying = null;
+      // CrazyGames cloud save (Data Module): load the player's saved game, if there is one
+      try { const raw = sdk.data && sdk.data.getItem(SAVE_KEY); if (raw) applySave(JSON.parse(raw)); } catch (e) {}
+      // follow CrazyGames' own mute setting
+      try { sdkMuted = !!(sdk.game.settings && sdk.game.settings.muteAudio); sdk.game.addSettingsChangeListener(st => { sdkMuted = !!(st && st.muteAudio); }); } catch (e) {}
+      try { sdk.game.loadingStop(); } catch (e) {}
+    } catch (e) {}
   },
   gameplay(on) { try { if (this.sdk) on ? this.sdk.game.gameplayStart() : this.sdk.game.gameplayStop(); } catch (e) {} },
   show(type) {
@@ -134,7 +161,7 @@ let AC = null, muted = false;
 try { muted = localStorage.getItem(SAVE_KEY + "-mute") === "1"; } catch (e) {}
 function audioInit() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === "suspended") AC.resume(); }
 function tone(f, d, type, v, when) {
-  if (!AC || muted || adPlaying) return;
+  if (!AC || muted || sdkMuted || adPlaying) return;
   const t = AC.currentTime + (when || 0), o = AC.createOscillator(), gn = AC.createGain();
   o.type = type || "sine"; o.frequency.value = f;
   gn.gain.setValueAtTime(v || .06, t); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
