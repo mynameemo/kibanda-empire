@@ -22,5 +22,5 @@ fs.writeFileSync(path.join(pub, "version.json"), JSON.stringify({ v }) + "\n");
 console.log("Version", v);
 
 execSync("node tools/build-crazygames.mjs", { cwd: root, stdio: "inherit" });
-execSync(`powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist\\crazygames\\*' -DestinationPath 'dist\\kibanda-empire-crazygames.zip' -Force"`, { cwd: root, stdio: "inherit" });
+execSync(`powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist\\kibanda-empire-crazygames\\index.html' -DestinationPath 'dist\\kibanda-empire-crazygames.zip' -Force"`, { cwd: root, stdio: "inherit" });
 execSync("npx -y wrangler@4 pages deploy public --project-name=kibanda-empire --branch=main --commit-dirty=true", { cwd: root, stdio: "inherit" });

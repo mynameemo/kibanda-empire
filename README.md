@@ -16,7 +16,7 @@ Play: https://kibanda-empire.pages.dev
 |---|---|
 | `public/` | The website version: `index.html` (the whole game), offline service worker, manifest, icons |
 | `functions/api/` | Cloudflare Pages Functions for the shop: `verify` (confirms a Paystack payment), `restore` (Golden Kibanda on a new phone), `shop-status` |
-| `tools/build-crazygames.mjs` | Builds the CrazyGames version into `dist/crazygames/` |
+| `tools/build-crazygames.mjs` | Builds the CrazyGames version into `dist/kibanda-empire-crazygames/` (and the zip) |
 | `store-assets/` | Cover images for game portals |
 
 ## Shop (website only)
@@ -33,4 +33,4 @@ npx -y wrangler@4 pages deploy public --project-name=kibanda-empire --branch=mai
 ```
 node tools/build-crazygames.mjs
 ```
-Then zip the contents of `dist/crazygames/` and upload. That build uses the CrazyGames SDK (rewarded ad for free coins, short ad between days) and has no Paystack, analytics or service worker.
+Then upload `dist/kibanda-empire-crazygames/` (or `dist/kibanda-empire-crazygames.zip`). `node tools/deploy.mjs` rebuilds both automatically. That build uses the CrazyGames SDK (rewarded ad for free coins, short ad between days) and has no Paystack, analytics or service worker.
