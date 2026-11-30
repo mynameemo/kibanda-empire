@@ -6,10 +6,11 @@ Play: https://kibanda-empire.pages.dev
 
 ## What's in the game
 - Stock stalls from crates, serve customers at the M-Pesa till, unlock Sukuma, Mandazi (fried on a jiko) and Airtime.
+- Expand the market for a second row: Soda, Chapati, Smokies and Mutura.
+- Upgrades board with endless levels: bigger basket, faster shoes, bigger stalls, better produce, signboard, shade and benches, faster jiko, up to 3 helpers, a cashier.
 - Days with a lunch rush, two daily goals and an end-of-day summary.
 - Matatu rushes, Mama Mboga (buys 3), tourists (pay double), and a pickpocket to catch.
-- Upgrades: bigger basket, faster shoes, helper, cashier. Haraka streak bonus.
-- Works offline (installable web app), saves progress on the device, pause any time.
+- Works offline (installable web app), saves progress on the device, pause, restart, in-game update button.
 
 ## Folders
 | Path | What it is |
@@ -20,7 +21,9 @@ Play: https://kibanda-empire.pages.dev
 | `store-assets/` | Cover images for game portals |
 
 ## Shop (website only)
-Golden Kibanda (KSh 99) and a bag of 500 coins (KSh 20), paid with M-Pesa or card through Paystack.
+Paid with M-Pesa or card through Paystack (charged in KES; players abroad see an approximate local price):
+Golden Kibanda (KSh 99), Boda Boda Supplier (KSh 49), Matatu Stage Deal (KSh 29), Kibanda Radio (KSh 15), and a bag of 500 coins (KSh 20).
+Permanent items can be restored on a new phone with the same email.
 The Paystack **secret** key is stored only in Cloudflare as the secret `PAYSTACK_SECRET`. Never commit it.
 The shop stays closed until `/api/shop-status` reports `"mode":"live"`.
 
