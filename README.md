@@ -7,7 +7,8 @@ Play: https://kibanda-empire.pages.dev
 ## What's in the game
 - Stock stalls from crates, serve customers at the M-Pesa till, unlock Sukuma, Mandazi (fried on a jiko) and Airtime.
 - Expand the market for a second row: Soda, Chapati, Smokies and Mutura.
-- Upgrades board with endless levels: bigger basket, faster shoes, bigger stalls, better produce, signboard, shade and benches, faster jiko, up to 3 helpers, a cashier.
+- Endless market levels: Kibanda, Estate Market, Gikomba, City Food Market, CBD Supermarket, then the markets repeat with prices 80% higher every level. Each level has 8 new products; upgrades and helpers carry over.
+- Upgrades board with endless levels: bigger basket, faster shoes, bigger stalls, better produce, signboard, shade and benches, faster jiko, up to 3 helpers with speed and basket upgrades, a cashier.
 - Days with a lunch rush, two daily goals and an end-of-day summary.
 - Matatu rushes, Mama Mboga (buys 3), tourists (pay double), and a pickpocket to catch.
 - Works offline (installable web app), saves progress on the device, pause, restart, in-game update button.

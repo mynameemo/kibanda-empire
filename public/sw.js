@@ -1,7 +1,7 @@
 // Kibanda Empire offline support.
 // Opening the game: get the newest version from the internet; if offline (or very slow), use the saved copy.
 // Icons and other files: serve the saved copy and refresh it in the background.
-const CACHE = "kibanda-20261130123036"; // stamped by tools/deploy.mjs
+const CACHE = "kibanda-20261130124407"; // stamped by tools/deploy.mjs
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
