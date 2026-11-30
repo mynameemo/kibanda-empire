@@ -30,6 +30,9 @@ html, body { height:100%; margin:0; background:var(--ground); overflow:hidden; t
 #shop label { display:block; font-size:13px; font-weight:700; margin:12px 0 6px; }
 #shop input { width:100%; box-sizing:border-box; padding:11px 12px; font-size:16px; border:2px solid #d9cdb8; border-radius:12px; background:#fff; color:#2b160a; }
 #shop .fine { font-size:12px; color:#6b4a35; line-height:1.45; margin:10px 0 0; }
+#shop .price { flex:none; display:flex; flex-direction:column; align-items:center; gap:4px; }
+#shop .price small { font-size:11.5px; color:#6b4a35; white-space:nowrap; }
+#shop .price small:empty { display:none; }
 #shop .link { border:0; background:none; padding:0; color:#1b5e20; font:inherit; font-weight:700; text-decoration:underline; cursor:pointer; }
 #shop .msg { min-height:18px; font-size:13.5px; font-weight:700; color:#7a1a10; margin:10px 0 0; overflow-wrap:anywhere; }
 #shop button:focus-visible, #shop input:focus-visible { outline:3px solid #ff9f1c; outline-offset:2px; }
@@ -77,7 +80,7 @@ const CAP = [4, 6, 8, 11, 14], CAPC = [150, 400, 950, 2000];
 const SPD = [155, 185, 215, 250], SPDC = [150, 450, 1000];
 const HELPER_COST = 1200, CASHIER_COST = 2000;
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
-const GAME_VERSION = "20261130114809"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
+const GAME_VERSION = "20261130121630"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
 
 /* ================= save ================= */
 const SAVE_KEY = "kibanda-empire-v1";
@@ -1023,6 +1026,34 @@ function loadPaystack() {
   if (PORTAL || window.PaystackPop || document.getElementById("paystackJs")) return;
   const sc = document.createElement("script"); sc.id = "paystackJs"; sc.src = "https://js.paystack.co/v2/inline.js"; sc.async = true; document.head.appendChild(sc);
 }
+/* ---------- prices for players outside Kenya ---------- */
+// Payments are always charged in KES; their bank converts. We show a rough local price so the amount makes sense.
+// Approximate rates (units of each currency per 1 KES, late 2026). Shown with "about", so small drift is fine.
+const FX = { USD: .0077, EUR: .0071, GBP: .0061, CAD: .0107, AUD: .0118, NZD: .0129, CHF: .0068, SEK: .081, NOK: .083, DKK: .053,
+  INR: .66, AED: .0283, SAR: .0289, QAR: .028, CNY: .055, JPY: 1.17, ZAR: .14, NGN: 11.9, GHS: .118, UGX: 28.6, TZS: 20.2, RWF: 10.9, ETB: .95, BRL: .043, MXN: .14 };
+const REGION_CCY = { US: "USD", CA: "CAD", GB: "GBP", IE: "EUR", DE: "EUR", FR: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", AT: "EUR", PT: "EUR", FI: "EUR", GR: "EUR",
+  AU: "AUD", NZ: "NZD", CH: "CHF", SE: "SEK", NO: "NOK", DK: "DKK", IN: "INR", AE: "AED", SA: "SAR", QA: "QAR", CN: "CNY", JP: "JPY", ZA: "ZAR", NG: "NGN", GH: "GHS",
+  UG: "UGX", TZ: "TZS", RW: "RWF", ET: "ETB", BR: "BRL", MX: "MXN" };
+const buyer = (() => {
+  let region = "", tz = "";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  for (const l of (navigator.languages || [navigator.language || ""])) { const m = /[-_]([A-Za-z]{2})\b/.exec(l); if (m) { region = m[1].toUpperCase(); break; } }
+  // Many Kenyan phones use "English (US)", so the Nairobi time zone decides; only East African neighbours on the
+  // same time zone (Uganda, Tanzania, Ethiopia...) are told apart by their language region.
+  const NAIROBI_NEIGHBOURS = ["UG", "TZ", "ET", "SO", "DJ", "ER", "KM", "MG"];
+  const kenya = tz === "Africa/Nairobi" ? !NAIROBI_NEIGHBOURS.includes(region) : region === "KE";
+  let ccy = REGION_CCY[region] || "";
+  if (!ccy && /^Europe\//.test(tz)) ccy = tz === "Europe/London" ? "GBP" : "EUR";
+  if (!ccy && /^America\//.test(tz)) ccy = "USD";
+  if (!kenya && !ccy) ccy = "USD";
+  return { kenya, ccy };
+})();
+function localPrice(kes) {
+  if (buyer.kenya || !FX[buyer.ccy]) return "";
+  const v = kes * FX[buyer.ccy];
+  try { return "about " + new Intl.NumberFormat(undefined, { style: "currency", currency: buyer.ccy, maximumFractionDigits: v >= 100 ? 0 : 2 }).format(v); }
+  catch (e) { return "about " + v.toFixed(2) + " " + buyer.ccy; }
+}
 function renderShop() {
   const b = $("shopBody");
   if (PORTAL) {
@@ -1033,10 +1064,16 @@ function renderShop() {
   }
   let email = ""; try { email = localStorage.getItem(SAVE_KEY + "-email") || ""; } catch (e) {}
   b.innerHTML =
-    '<div class="item gold"><div><b>Golden Kibanda</b><span>Gold stalls and sign, +25% coins forever, and a free helper.</span></div><button class="buy" id="buyGold" type="button"></button></div>' +
-    '<div class="item"><div><b>Bag of coins</b><span>500 coins right away.</span></div><button class="buy" id="buyCoins" type="button">KSh 20</button></div>' +
+    '<div class="item gold"><div><b>Golden Kibanda</b><span>Gold stalls and sign, +25% coins forever, and a free helper.</span></div><div class="price"><button class="buy" id="buyGold" type="button"></button><small id="fxGold"></small></div></div>' +
+    '<div class="item"><div><b>Bag of coins</b><span>500 coins right away.</span></div><div class="price"><button class="buy" id="buyCoins" type="button">KSh 20</button><small id="fxCoins"></small></div></div>' +
     '<label for="shopEmail">Email for your receipt</label><input id="shopEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com">' +
-    '<p class="fine">Pay with M-Pesa or card through Paystack. Buying needs internet; the game itself works offline.<br><button class="link" id="restoreGold" type="button">Bought Golden Kibanda on another phone? Restore it</button></p>';
+    '<p class="fine" id="payNote"></p>' +
+    '<p class="fine"><button class="link" id="restoreGold" type="button">Bought Golden Kibanda on another phone? Restore it</button></p>';
+  $("payNote").textContent = buyer.kenya
+    ? "Pay with M-Pesa or card through Paystack. Buying needs internet; the game itself works offline."
+    : "Pay by card (Visa or Mastercard) through Paystack. Prices are charged in Kenyan shillings (KSh) and your bank converts them, so the final amount may differ slightly.";
+  $("fxGold").textContent = S.gold ? "" : localPrice(ITEMS.kibanda_gold.kes);
+  $("fxCoins").textContent = localPrice(ITEMS.kibanda_coins20.kes);
   $("shopEmail").value = email;
   const gb = $("buyGold"); gb.textContent = S.gold ? "Owned ✓" : "KSh 99"; gb.disabled = !!S.gold;
   gb.onclick = () => buy("kibanda_gold"); $("buyCoins").onclick = () => buy("kibanda_coins20"); $("restoreGold").onclick = restoreGold;
@@ -1064,7 +1101,7 @@ function buy(product) {
   shopMsg("Opening payment…"); track("pay-start-" + product);
   try {
     new PaystackPop().newTransaction({
-      key: PAY_KEY, email, amount: it.kes * 100, currency: "KES", channels: ["mobile_money", "card"],
+      key: PAY_KEY, email, amount: it.kes * 100, currency: "KES", channels: buyer.kenya ? ["mobile_money", "card"] : ["card", "mobile_money"],
       metadata: { product, custom_fields: [{ display_name: "Product", variable_name: "product", value: it.label }] },
       onSuccess: tx => verifyPay(tx.reference, product),
       onCancel: () => shopMsg("Payment cancelled. You were not charged."),
