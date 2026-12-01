@@ -87,7 +87,7 @@ const STALL_X = [300, 480, 660, 840, 300, 480, 660, 840], STALL_Y = 470, SUP_Y =
 const TILL = { x: 130, y: 490 }, CASH = { x: 130, y: 432 };
 const CAPS = [4, 6, 8, 11, 14, 16, 18, 20, 22], SPEEDS = [155, 185, 215, 245, 265, 285, 300, 315, 330];
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
-const GAME_VERSION = "20261201152235"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
+const GAME_VERSION = "20261201153423"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
 
 /* ================= save ================= */
 const SAVE_KEY = "kibanda-empire-v1";
@@ -229,7 +229,17 @@ function tone(f, d, type, v, when) {
   gn.gain.setValueAtTime(v || .06, t); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
   o.connect(gn).connect(AC.destination); o.start(t); o.stop(t + d + .02);
 }
+// short burst of noise (used for the cash drawer in the ka-ching)
+let noiseBuf = null;
+function noise(d, v) {
+  if (!AC || muted || sdkMuted || adPlaying) return;
+  if (!noiseBuf) { const n = Math.floor(AC.sampleRate * .2); noiseBuf = AC.createBuffer(1, n, AC.sampleRate); const ch = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n); }
+  const src = AC.createBufferSource(), gn = AC.createGain(), t = AC.currentTime;
+  gn.gain.setValueAtTime(v, t); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
+  src.buffer = noiseBuf; src.connect(gn).connect(AC.destination); src.start(t); src.stop(t + d + .02);
+}
 const sfx = {
+  kaching: () => { noise(.07, .05); tone(1568, .08, "square", .022, .03); tone(2093, .32, "triangle", .05, .09); tone(2637, .25, "sine", .025, .11); },
   pick: () => tone(620 + Math.random() * 80, .05, "triangle", .05),
   drop: () => tone(420 + Math.random() * 60, .06, "triangle", .05),
   coin: () => { tone(988, .07, "square", .025); tone(1319, .12, "square", .025, .06); },
@@ -480,7 +490,7 @@ function levelUp() {
 
 /* ================= pay pads (stand on them to buy) ================= */
 function pads() {
-  const L = [], stallPad = i => L.push({ key: "st" + i, x: STALL_X[i], y: stallY(i) + 8, cost: PROD[i].cost, item: i, label: "Open " + PROD[i].name + " stall", buy: () => { S.st[i] = 1; } });
+  const L = [], stallPad = i => L.push({ key: "st" + i, x: STALL_X[i], y: stallY(i) + 8, cost: PROD[i].cost, item: i, label: "Open " + PROD[i].name + " stall", buy: () => { S.st[i] = 1; if (nSt() === NP) banner = { txt: "MARKET COMPLETE!", sub: "Move to " + niceName(marketName(S.level + 1)) + " for new products", t: 0 }; } });
   for (let i = 1; i < 4; i++) if (!S.st[i] && S.st[i - 1]) stallPad(i);
   if (S.st[3] && !S.expanded) L.push({ key: "exp", x: 640, y: 735, cost: expandCost(), icon: "expand", label: "Expand the market", sub: "Room for 4 more stalls",
     buy: () => { S.expanded = 1; banner = { txt: "MARKET EXPANDED!", sub: "Open new stalls in the second row", t: 0 }; } });
@@ -564,10 +574,11 @@ function leave(c, angry, quiet) {
     floatTxt(c.x, c.y - 62, "Too slow!", "#ff6b6b"); sfx.angry();
     if (streak >= 3) floatTxt(P.x, P.y - 70, "Streak lost", "#ffb3b3");
     streak = 0;
-  } else c.mood = quiet ? 0 : 1;
+  } else { c.mood = quiet ? 0 : 1; if (!quiet) c.hop = .45; }
 }
 function updCusts(dt) {
   for (const c of custs) {
+    if (c.hop > 0) c.hop -= dt;
     if (c.st === "go") { if (walk(c, c.sp, dt)) c.st = "wait"; }
     else if (c.st === "wait") {
       c.wt += dt;
@@ -602,7 +613,7 @@ function updTill(dt) {
     coinFly.push({ x: (TILL.x + 20 - camX) * SC, y: (TILL.y - 30 - camY) * SC, t: 0 });
     if (c.kind === "tourist") floatTxt(TILL.x + 20, TILL.y - 58, "Tourist pays double!", "#9be7ff");
     if (streak >= 3 && streak % 5 === 0) floatTxt(P.x, P.y - 80, "Haraka x" + mult.toFixed(2) + "!", "#ffcf3f");
-    sfx.coin(); leave(c, false);
+    sfx.kaching(); leave(c, false);
     if (S.served === 25 || S.served === 100 || S.served === 500) track("served-" + S.served);
     checkGoals();
   }
@@ -837,7 +848,7 @@ function drawItem(slot, x, y, s) {
   g.restore();
 }
 // People: outlined cartoon style with faces, swinging arms and 5 hairstyles (0 short, 1 afro, 2 puffs, 3 braids, 4 fade)
-function drawPerson(o, shirt, skin, hat, hair) {
+function drawPerson(o, shirt, skin, hat, hair, angry) {
   const ph = o.walk * .11, sw = Math.sin(ph), bob = Math.abs(sw) * 1.8, lg = sw * 3.4, x = o.x, y = o.y, f = o.face || 1;
   const OL = "rgba(45,24,12,.9)", hy = y - 39 - bob;
   hair = hair || 0;
@@ -862,7 +873,12 @@ function drawPerson(o, shirt, skin, hat, hair) {
   const ex = x + f * 2;
   g.fillStyle = "#fff"; ell(ex - 3.2, hy - .6, 1.9, 2.3); ell(ex + 3.2, hy - .6, 1.9, 2.3);
   g.fillStyle = "#1a1a1a"; circ(ex - 3.2 + f * .6, hy - .3, 1.15); circ(ex + 3.2 + f * .6, hy - .3, 1.15);
-  g.strokeStyle = "#3a1d10"; g.lineWidth = 1.1; g.beginPath(); g.arc(ex, hy + 3, 2.6, .25, Math.PI - .25); g.stroke();
+  g.strokeStyle = "#3a1d10"; g.lineWidth = 1.1; g.beginPath();
+  if (angry) {   // frown, cross eyebrows, red cheeks
+    g.arc(ex, hy + 6.2, 2.6, Math.PI + .4, TAU - .4); g.stroke();
+    g.lineWidth = 1.3; g.beginPath(); g.moveTo(ex - 5, hy - 4.6); g.lineTo(ex - 1.6, hy - 3.2); g.moveTo(ex + 5, hy - 4.6); g.lineTo(ex + 1.6, hy - 3.2); g.stroke();
+    g.fillStyle = "rgba(229,57,53,.35)"; circ(ex - 5, hy + 2.5, 1.8); circ(ex + 5, hy + 2.5, 1.8);
+  } else { g.arc(ex, hy + 3, 2.6, .25, Math.PI - .25); g.stroke(); }
   if (hat) { g.fillStyle = hat; g.beginPath(); g.arc(x, hy - 2, 9.6, Math.PI, TAU); g.fill(); g.strokeStyle = OL; g.lineWidth = 1.2; g.stroke(); }
   else if (hair === 0 || hair === 3) { g.fillStyle = "#1d1410"; g.beginPath(); g.arc(x, hy - 2.5, 9.3, Math.PI * 1.04, TAU * .98); g.fill(); }
   else if (hair === 4) { g.fillStyle = "rgba(29,20,16,.55)"; g.beginPath(); g.arc(x, hy - 2, 9.1, Math.PI * 1.08, TAU * .96); g.fill(); }
@@ -1082,7 +1098,10 @@ function drawBubble(c) {
   g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(x + w / 2, y - 12, 5, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, c.pat)); g.stroke();
 }
 function drawCustomer(c) {
-  c._top = drawPerson(c, c.shirt, c.skin, c.hat, c.hair);
+  const hopY = c.hop > 0 ? Math.sin((1 - c.hop / .45) * Math.PI) * 12 : 0;   // a happy jump after paying
+  c.y -= hopY;
+  c._top = drawPerson(c, c.shirt, c.skin, c.hat, c.hair, c.mood === -1 || ((c.st === "wait" || c.st === "q") && c.pat < .3));
+  c.y += hopY;
   if (c.kind === "tourist") { g.fillStyle = "#c4a96e"; ell(c.x, c._top + 9, 14, 3.5); g.fillStyle = "#222"; rr(c.x - 5, c._top + 22, 10, 7, 2); g.fill(); }
   if (c.kind === "mama") { g.fillStyle = "rgba(255,230,120,.85)"; for (const [dx, dy] of [[-5, 24], [4, 28], [-3, 33], [5, 37]]) circ(c.x + dx, c._top + dy, 1.8); }
   if (c.has) drawItem(c.want, c.x + 12 * c.face, c.y - 20, .8);
@@ -1139,6 +1158,8 @@ function draw() {
   drawTill();
   for (const p of pads()) drawPad(p);
   drawBoard();
+  if (S.tut >= 4 && S.expanded && nSt() === NP) drawArrow(640, 735 + EXT() - 70);              // point at "Move to a bigger market"
+  else if (S.tut >= 4 && S.st[3] && !S.expanded && S.coins >= expandCost()) drawArrow(640, 735 - 70);   // point at "Expand the market"
   for (let i = 0; i < NP; i++) drawStall(i);
 
   const actors = custs.map(c => ({ y: c.y, f: () => drawCustomer(c) }));
@@ -1179,6 +1200,13 @@ function draw() {
     g.fillStyle = "rgba(255,255,255,.15)"; rr(18, 86, dw - 12, 4, 2); g.fill();
     g.fillStyle = f >= .4 && f < .6 ? "#ff9f1c" : "#ffcf3f"; rr(18, 86, (dw - 12) * f, 4, 2); g.fill();
     text((S.level > 1 ? "Lv " + S.level + " · " : "") + "Day " + S.day + " · " + dayPhase(), 12 + dw / 2, 76, 13, "#fff", "center", 800);
+    // market progress: stalls opened here, then expand, then move on to the next market
+    const opened = nSt(), full = opened === NP, needExpand = S.st[3] && !S.expanded, pw = Math.min(232, W - 24), py = 100;
+    const ready = full || (needExpand && S.coins >= expandCost());
+    g.fillStyle = ready ? "rgba(31,157,72,.92)" : "rgba(43,22,10,.72)"; rr(12, py, pw, 28, 14); g.fill();
+    g.fillStyle = "rgba(255,255,255,.15)"; rr(18, py + 21, pw - 12, 4, 2); g.fill();
+    g.fillStyle = "#7ee08a"; rr(18, py + 21, (pw - 12) * opened / NP, 4, 2); g.fill();
+    text(full ? "Market done! Move to the next one" : needExpand ? "Expand for 4 more stalls" : niceName(marketName()) + " · stalls " + opened + "/" + NP, 12 + pw / 2, py + 11.5, 12, "#fff", "center", 800);
     // matatu timer
     if (!mat && !S.ds.closing) { g.fillStyle = "rgba(74,20,140,.85)"; rr(W - 162, 64, 150, 30, 15); g.fill(); text("Matatu in " + Math.ceil(matT) + "s", W - 87, 79, 13, "#fff", "center", 800); }
     // goals sit at the bottom over the road, and fade when the player walks down near them
@@ -1268,7 +1296,9 @@ function drawTitle() {
   const sw = 150; soundBox = { x: (W - sw) / 2, y: by + 102, w: sw, h: 38 };
   g.fillStyle = "rgba(255,255,255,.14)"; rr(soundBox.x, soundBox.y, sw, 38, 19); g.fill();
   text(muted ? "Sound: Off" : "Sound: On", W / 2, soundBox.y + 19, 14, "#fff", "center", 800);
-  text("Tap anywhere to start", W / 2, H - 22, 12, "rgba(255,255,255,.6)", "center", 600);
+  let touch = false; try { touch = matchMedia("(pointer: coarse)").matches; } catch (e) {}
+  text(touch ? "Drag anywhere on the screen to walk" : "Move with WASD or the arrow keys  ·  P to pause", W / 2, H - 46, 12.5, "rgba(255,255,255,.8)", "center", 700);
+  text(touch ? "Tap anywhere to start" : "Click or press any key to start", W / 2, H - 22, 12, "rgba(255,255,255,.6)", "center", 600);
 }
 function drawPause() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1599,7 +1629,7 @@ async function applyUpdate() {
 }
 function drawUpdatePill() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const w = 214, h = 34, x = W - w - 12, y = 102;
+  const w = 214, h = 34, x = W - w - 12, y = 136;
   updateBox = { x, y, w, h };
   const pulse = .85 + .15 * Math.sin(time * 4);
   g.globalAlpha = pulse; g.fillStyle = "#1f9d48"; rr(x, y, w, h, 17); g.fill(); g.globalAlpha = 1;

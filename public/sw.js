@@ -1,7 +1,7 @@
 // Kibanda Empire offline support.
 // Opening the game: get the newest version from the internet; if offline (or very slow), use the saved copy.
 // Icons and other files: serve the saved copy and refresh it in the background.
-const CACHE = "kibanda-20261201152235"; // stamped by tools/deploy.mjs
+const CACHE = "kibanda-20261201153423"; // stamped by tools/deploy.mjs
 // Note: no "./index.html" here. Cloudflare redirects it to "./", and saving the same page twice made the whole install fail.
 const ASSETS = ["./", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
