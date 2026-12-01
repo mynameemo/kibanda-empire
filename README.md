@@ -18,7 +18,7 @@ Play: https://kibanda-empire.pages.dev
 |---|---|
 | `public/` | The website version: `index.html` (the whole game), offline service worker, manifest, icons |
 | `functions/api/` | Cloudflare Pages Functions for the shop: `verify` (confirms a Paystack payment), `restore` (Golden Kibanda on a new phone), `shop-status` |
-| `tools/build-crazygames.mjs` | Builds the CrazyGames version into `dist/kibanda-empire-crazygames/` (and the zip) |
+| `tools/build-portals.mjs` | Builds the CrazyGames, GameDistribution and itch.io versions into `dist/` (folders + zips) |
 | `store-assets/` | Cover images for game portals |
 
 ## Shop (website only)
@@ -33,8 +33,11 @@ The shop stays closed until `/api/shop-status` reports `"mode":"live"`.
 npx -y wrangler@4 pages deploy public --project-name=kibanda-empire --branch=main --commit-dirty=true
 ```
 
-## CrazyGames version
+## Game portal versions
 ```
-node tools/build-crazygames.mjs
+node tools/build-portals.mjs
 ```
-Then upload `dist/kibanda-empire-crazygames/` (or `dist/kibanda-empire-crazygames.zip`). `node tools/deploy.mjs` rebuilds both automatically. That build uses the CrazyGames SDK (rewarded ad for free coins, short ad between days) and has no Paystack, analytics or service worker.
+(`node tools/deploy.mjs` runs it too.) Upload the folder or zip from `dist/`:
+- `kibanda-empire-crazygames`: CrazyGames SDK (rewarded ad for coins, ad between days, cloud save)
+- `kibanda-empire-gamedistribution`: GameDistribution SDK; put your game ID in `tools/portals.json` first
+- `kibanda-empire-itch`: itch.io, the full game with no ads and no shop

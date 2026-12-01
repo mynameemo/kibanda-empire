@@ -87,7 +87,7 @@ const STALL_X = [300, 480, 660, 840, 300, 480, 660, 840], STALL_Y = 470, SUP_Y =
 const TILL = { x: 130, y: 490 }, CASH = { x: 130, y: 432 };
 const CAPS = [4, 6, 8, 11, 14, 16, 18, 20, 22], SPEEDS = [155, 185, 215, 245, 265, 285, 300, 315, 330];
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
-const GAME_VERSION = "20261130165451"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
+const GAME_VERSION = "20261201151004"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
 
 /* ================= save ================= */
 const SAVE_KEY = "kibanda-empire-v1";
@@ -138,7 +138,10 @@ let custs = [], queue = [], floats = [], parts = [];
 let helpers = [], boda = null, mat = null, banner = null, thief = null, summary = null, toast = null;
 const jiko = { st: "cook", t: 0, n: 0 };
 let streak = 0, tutA = 1, paused = false;
+let title = !/notitle/.test(location.search), soundBox = { x: 0, y: 0, w: 0, h: 0 };   // title screen on every start
 let bodaT = 20, radioT = 4, boardLatch = false;
+let coinFly = [], pillBump = 0, shake = 0;
+const stallPop = new Array(8).fill(0);
 let spawnT = 1.5, matT = 45, serveT = 0, pickT = 0, dropT = 0, padKey = null, padStand = 0, saveT = 0, time = 0, coinShow = S.coins;
 const specks = Array.from({ length: 260 }, () => [Math.random() * WW, Math.random() * 1480, Math.random() * 2.2 + .6, Math.random() < .5]);
 
@@ -158,7 +161,8 @@ function track(name) {
 /* ================= portal ads (CrazyGames build only) ================= */
 // The CrazyGames build sets window.KE_PORTAL = "crazygames" and loads their SDK. The website build uses the Paystack shop instead.
 const PORTAL = window.KE_PORTAL || "";
-let adPlaying = false, lastPlaying = null, sdkMuted = false;
+let adPlaying = false, lastPlaying = null, sdkMuted = false, gdRewarded = false;
+const noShop = PORTAL === "itch"; // itch.io: no payments and no ads, so no shop
 // replaces the current game with a saved one (used for CrazyGames cloud saves)
 function applySave(s) {
   if (!s || !Array.isArray(s.st)) return;
@@ -191,14 +195,28 @@ const Ads = {
   gameplay(on) { try { if (this.sdk) on ? this.sdk.game.gameplayStart() : this.sdk.game.gameplayStop(); } catch (e) {} },
   show(type) {
     return new Promise(res => {
-      if (!this.sdk) return res(false);
       let done = false; const fin = v => { if (done) return; done = true; adPlaying = false; last = performance.now(); res(v); };
+      if (PORTAL === "gamedistribution") {   // GameDistribution SDK (loaded by the GameDistribution build)
+        const gd = window.gdsdk; if (!gd || !gd.showAd) return res(false);
+        gdRewarded = false;
+        try { gd.showAd(type === "rewarded" ? "rewarded" : undefined).then(() => setTimeout(() => fin(type === "rewarded" ? gdRewarded : true), 300)).catch(() => fin(false)); } catch (e) { fin(false); }
+        setTimeout(() => { if (!adPlaying) fin(false); }, 8000);
+        return;
+      }
+      if (!this.sdk) return res(false);
       try { this.sdk.ad.requestAd(type, { adStarted: () => { adPlaying = true; }, adFinished: () => fin(true), adError: () => fin(false) }); } catch (e) { fin(false); }
       setTimeout(() => { if (!adPlaying) fin(false); }, 8000);
     });
   },
 };
 Ads.init();
+// GameDistribution tells the game when an ad pauses or resumes it, and when a rewarded ad was watched to the end
+window.KE_GD_EVENT = ev => {
+  const n = ev && ev.name;
+  if (n === "SDK_GAME_PAUSE") adPlaying = true;
+  else if (n === "SDK_GAME_START") { adPlaying = false; last = performance.now(); }
+  else if (n === "SDK_REWARDED_WATCH_COMPLETE") gdRewarded = true;
+};
 
 /* ================= audio ================= */
 let AC = null, muted = false;
@@ -223,6 +241,31 @@ const sfx = {
   ready: () => { tone(1047, .12, "sine", .07); tone(1319, .18, "sine", .07, .1); },
   burn: () => tone(110, .45, "sawtooth", .04),
   whistle: () => { tone(1900, .14, "square", .03); tone(1900, .22, "square", .03, .2); },
+};
+
+/* ================= background music ================= */
+// A light, looping benga-style tune: bass + bright guitar arpeggios over C, G, Am, F. Quiet, and silent while paused or muted.
+const Music = {
+  timer: null, t: 0, step: 0, gain: null,
+  start() { if (this.timer || !AC) return; this.gain = AC.createGain(); this.gain.gain.value = .9; this.gain.connect(AC.destination); this.t = AC.currentTime + .1; this.timer = setInterval(() => this.tick(), 100); },
+  tick() {
+    if (!AC) return;
+    const quiet = muted || sdkMuted || adPlaying || paused || title || document.hidden || !!summary;
+    const STEP = 60 / 116 / 4;
+    while (this.t < AC.currentTime + .35) { if (!quiet) this.play(this.step, this.t); this.t += STEP; this.step++; }
+  },
+  note(f, d, type, v, at) {
+    const o = AC.createOscillator(), gn = AC.createGain(); o.type = type; o.frequency.value = f;
+    gn.gain.setValueAtTime(0, at); gn.gain.linearRampToValueAtTime(v, at + .01); gn.gain.exponentialRampToValueAtTime(.0001, at + d);
+    o.connect(gn).connect(this.gain); o.start(at); o.stop(at + d + .05);
+  },
+  play(step, at) {
+    const CH = [[261.63, 329.63, 392], [246.94, 293.66, 392], [220, 261.63, 329.63], [220, 261.63, 349.23]], BASS = [65.41, 98, 110, 87.31];
+    const bar = Math.floor(step / 16) % 4, s16 = step % 16, ch = CH[bar];
+    if (s16 === 0 || s16 === 3 || s16 === 8 || s16 === 11) this.note(BASS[bar] * (s16 === 11 ? 1.5 : 1), .32, "sine", .07, at);
+    if (s16 % 2 === 0) { const arp = [0, 1, 2, 1, 0, 2, 1, 2][s16 / 2]; this.note(ch[arp] * 2, .18, "triangle", .022, at); }
+    if (s16 % 4 === 2) this.note(5200, .03, "square", .004, at);   // soft shaker on the off-beat
+  },
 };
 
 /* ================= input ================= */
@@ -261,6 +304,7 @@ function pauseBtn() { return { x: W - 106, y: 14, w: 42, h: 42 }; }
 const inBox = (x, y, b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;
 addEventListener("keydown", e => {
   const k = e.key.toLowerCase(); audioInit();
+  if (title) { startGame(); e.preventDefault(); return; }
   if (shopOpen) { if (k === "escape") closeShop(); return; }
   if (summary) { if ((k === "enter" || k === " ") && summary.t > .6) nextDay(); e.preventDefault(); return; }
   if (installHelp) { installHelp = false; e.preventDefault(); return; }
@@ -274,6 +318,10 @@ addEventListener("keyup", e => { keys[e.key.toLowerCase()] = 0; });
 cv.addEventListener("pointerdown", e => {
   audioInit(); cv.focus();
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (title) {
+    if (inBox(x, y, soundBox)) { muted = !muted; try { localStorage.setItem(SAVE_KEY + "-mute", muted ? "1" : "0"); } catch (err) {} return; }
+    startGame(); return;
+  }
   if (inBox(x, y, muteBtn())) { muted = !muted; try { localStorage.setItem(SAVE_KEY + "-mute", muted ? "1" : "0"); } catch (err) {} return; }
   if (updateReady && !summary && inBox(x, y, updateBox)) { applyUpdate(); return; }
   if (summary) { if (summary.shopBtn && inBox(x, y, summary.shopBtn)) { openShop(); return; } if (summary.t > .6) nextDay(); return; }
@@ -284,7 +332,7 @@ cv.addEventListener("pointerdown", e => {
     if (inBox(x, y, restartBox)) { confirmReset = true; return; }
     setPaused(false); return;
   }
-  if (inBox(x, y, { x: 12, y: 14, w: 150, h: 42 })) { openShop(); return; }
+  if (!noShop && inBox(x, y, { x: 12, y: 14, w: 150, h: 42 })) { openShop(); return; }
   if (inBox(x, y, pauseBtn())) { setPaused(true); return; }
   joy = { id: e.pointerId, ox: x, oy: y, x, y };
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
@@ -455,7 +503,7 @@ function updPads(dt) {
   if (S.pp[key] >= on.cost) {
     delete S.pp[key]; on.buy();
     track(on.key === "exp" ? "expand-market" : on.key === "lvl" ? "level-" + S.level : "open-" + PROD[on.item].name.toLowerCase());
-    sfx.buy(); burst(on.x, on.y); floatTxt(on.x, on.y - 50, "Unlocked!", "#ffffff"); save();
+    sfx.buy(); burst(on.x, on.y); burst(on.x, on.y - 30); shake = .4; floatTxt(on.x, on.y - 50, "Unlocked!", "#ffffff"); save();
   }
 }
 
@@ -488,7 +536,7 @@ function updPlayerWork(dt) {
     }
     if (dropT <= 0 && stock[i] < mx && dist(P.x, P.y, STALL_X[i], stallY(i)) < 64) {
       const k = P.carry.lastIndexOf(i);
-      if (k >= 0) { P.carry.splice(k, 1); stock[i]++; dropT = .09; sfx.drop(); }
+      if (k >= 0) { P.carry.splice(k, 1); stock[i]++; stallPop[i] = 1; dropT = .09; sfx.drop(); }
     }
   }
 }
@@ -547,9 +595,11 @@ function updTill(dt) {
     streak = c.wt < 7 ? streak + 1 : 0;
     S.ds.streak = Math.max(S.ds.streak, streak);
     const mult = 1 + Math.min(streak, 20) * .025;
-    const earn = Math.round(PROD[c.want].price * c.need * mult * (c.kind === "tourist" ? 2 : 1) * priceMult());
+    const earn = Math.round(PROD[c.want].price * c.need * mult * (c.kind === "tourist" ? 2 : 1) * priceMult() * (S.level === 1 && S.day === 1 ? 2 : 1));   // Day 1: grand opening, double earnings
     S.coins += earn; S.served++; S.ds.served++; S.ds.earn += earn; S.ds.sold[c.want] += c.need;
     floatTxt(TILL.x + 20, TILL.y - 30, "+" + earn);
+    if (S.level === 1 && S.day === 1 && S.served < 3) floatTxt(TILL.x + 20, TILL.y - 58, "Grand opening x2!", "#ffcf3f");
+    coinFly.push({ x: (TILL.x + 20 - camX) * SC, y: (TILL.y - 30 - camY) * SC, t: 0 });
     if (c.kind === "tourist") floatTxt(TILL.x + 20, TILL.y - 58, "Tourist pays double!", "#9be7ff");
     if (streak >= 3 && streak % 5 === 0) floatTxt(P.x, P.y - 80, "Haraka x" + mult.toFixed(2) + "!", "#ffcf3f");
     sfx.coin(); leave(c, false);
@@ -611,7 +661,7 @@ function updHelper(h, dt) {
     }
   } else if (h.st === "drop") {
     if (moveTo(h, STALL_X[h.tg] + 30, stallY(h.tg) - 42, hSpeed(), dt) && h.t <= 0) {
-      if (h.carry.length && stock[h.tg] < mx) { h.carry.pop(); stock[h.tg]++; h.t = .16 * hPause(); }
+      if (h.carry.length && stock[h.tg] < mx) { h.carry.pop(); stock[h.tg]++; stallPop[h.tg] = 1; h.t = .16 * hPause(); }
       else { h.carry = []; h.st = "idle"; }
     }
   }
@@ -671,6 +721,7 @@ const TUT = [
 function updTut() {
   if (S.tut < TUT.length && TUT[S.tut].done()) {
     S.tut++; track("tutorial-" + S.tut); save();
+    if (S.tut === 1) spawnT = .3;   // first customer comes right away
     if (S.tut === TUT.length) {
       S.dayT = 0; S.ds = newDayStats(); S.goals = makeGoals();
       banner = { txt: "DAY 1 BEGINS", sub: "Your goals for today are at the top", t: 0 }; matT = 20; sfx.buy();
@@ -693,13 +744,18 @@ function update(dt) {
   updJiko(dt); updPlayerWork(dt); updPads(dt); updTill(dt); updCusts(dt); updThief(dt); updHelpers(dt); updMatatu(dt); updBoda(dt); updRadio(dt); updBoard(); updTut(); updDay(dt);
   if (S.tut >= 1) {
     spawnT -= dt * spawnMult();
-    if (spawnT <= 0 && custs.length < 40) { spawnCust(Math.random() < .5 ? -30 : WW + 30, 846 + EXT()); spawnT = 3.8 / ((.6 + .4 * nSt()) * (1 + .1 * S.u.ads)) * (.7 + Math.random() * .6); }
+    if (spawnT <= 0 && custs.length < 40) { spawnCust(Math.random() < .5 ? -30 : WW + 30, 846 + EXT()); spawnT = (S.tut < 4 ? 2 : 3.8 / ((.6 + .4 * nSt()) * (1 + .1 * S.u.ads))) * (.7 + Math.random() * .6); }
   }
   for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < 1.1);
   for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.gr === undefined ? 320 : p.gr) * dt; p.life -= dt * 1.1; } parts = parts.filter(p => p.life > 0);
   if (banner) { banner.t += dt; if (banner.t > 3) banner = null; }
   if (toast) { toast.t += dt; if (toast.t > 2.6) toast = null; }
   coinShow += (S.coins - coinShow) * Math.min(1, dt * 10);
+  for (const c of coinFly) c.t += dt;
+  if (coinFly.some(c => c.t >= .55)) pillBump = 1;
+  coinFly = coinFly.filter(c => c.t < .55);
+  pillBump = Math.max(0, pillBump - dt * 4); shake = Math.max(0, shake - dt);
+  for (let i = 0; i < NP; i++) stallPop[i] = Math.max(0, stallPop[i] - dt * 5);
   saveT += dt; if (saveT > 3) { saveT = 0; save(); }
 }
 
@@ -826,6 +882,8 @@ function drawStall(i) {
     if (!(i > 0 && S.st[i - 1])) { g.setLineDash([8, 8]); g.strokeStyle = "rgba(90,60,30,.3)"; g.lineWidth = 2; rr(x - 56, y - 22, 112, 44, 8); g.stroke(); g.setLineDash([]); }
     return;
   }
+  const pop = stallPop[i] || 0;
+  g.save(); g.translate(x, y + 20); g.scale(1 + .08 * pop, 1 - .06 * pop); g.translate(-x, -y - 20);
   const cy = y - 70;
   g.fillStyle = "#5b3a20"; g.fillRect(x - 58, cy + 24, 5, 46); g.fillRect(x + 53, cy + 24, 5, 46);
   for (let s = 0; s < 6; s++) { g.fillStyle = s % 2 ? (S.gold ? "#fff3c4" : p.can[1]) : (S.gold ? "#d9a21b" : p.can[0]); g.fillRect(x - 60 + s * 20, cy, 20, 26); g.beginPath(); g.arc(x - 50 + s * 20, cy + 26, 10, 0, Math.PI); g.fill(); }
@@ -839,6 +897,7 @@ function drawStall(i) {
   text(p.name + " · " + Math.round(p.price * priceMult()), x - 5, y + 33, 11, "#3b2415");
   coin(x + 35, y + 33, 5);
   if (stock[i] === 0) text("EMPTY", x, y - 2, 13, "rgba(120,30,20,.8)", "center", 900);
+  g.restore();
 }
 function drawPad(p) {
   const paid = S.pp[p.key] || 0, near = dist(P.x, P.y, p.x, p.y) < 40, afford = S.coins + paid >= p.cost;
@@ -964,7 +1023,8 @@ function draw() {
   const tx = vw >= WW ? (WW - vw) / 2 : clamp(P.x - vw / 2, 0, WW - vw);
   const WHt = worldH(), ty = vh >= WHt ? (WHt - vh) / 2 : clamp(P.y - vh / 2, 0, WHt - vh);
   camX += (tx - camX) * .15; camY += (ty - camY) * .15;
-  g.setTransform(DPR * SC, 0, 0, DPR * SC, -camX * SC * DPR, -camY * SC * DPR);
+  const shx = shake ? (Math.random() - .5) * 16 * shake : 0, shy = shake ? (Math.random() - .5) * 16 * shake : 0;
+  g.setTransform(DPR * SC, 0, 0, DPR * SC, (-camX * SC + shx) * DPR, (-camY * SC + shy) * DPR);
 
   drawGround();
   for (let i = 0; i < NP; i++) drawSupply(i);
@@ -992,8 +1052,9 @@ function draw() {
   /* ---------- HUD (screen space) ---------- */
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.fillStyle = "rgba(43,22,10,.78)"; rr(12, 14, 150, 42, 21); g.fill();
-  coin(34, 35, 12); text(String(Math.round(coinShow)), 54, 35, 20, "#fff", "left", 900);
-  g.fillStyle = "#1f9d48"; circ(141, 35, 14); g.fillStyle = "#fff"; g.fillRect(134, 33.5, 14, 3); g.fillRect(139.5, 28, 3, 14);
+  coin(34, 35, 12 * (1 + .35 * pillBump)); text(String(Math.round(coinShow)), 54, 35, 20, "#fff", "left", 900);
+  for (const c of coinFly) { const k = c.t / .55, e = k * k; coin(c.x + (34 - c.x) * e, c.y + (35 - c.y) * e - Math.sin(k * Math.PI) * 60, 8); }
+  if (!noShop) { g.fillStyle = "#1f9d48"; circ(141, 35, 14); g.fillStyle = "#fff"; g.fillRect(134, 33.5, 14, 3); g.fillRect(139.5, 28, 3, 14); }
   if (W >= 380) { g.fillStyle = "rgba(43,22,10,.6)"; rr(170, 18, 96, 34, 17); g.fill(); text("Basket " + P.carry.length + "/" + capOf(S.cap), 218, 35, 13, "#fff", "center", 700); }
   const pb = pauseBtn(); g.fillStyle = "rgba(43,22,10,.78)"; rr(pb.x, pb.y, pb.w, pb.h, 21); g.fill();
   g.fillStyle = "#fff"; rr(pb.x + 14, pb.y + 12, 5, 18, 1.5); g.fill(); rr(pb.x + 23, pb.y + 12, 5, 18, 1.5); g.fill();
@@ -1040,7 +1101,7 @@ function draw() {
     g.globalAlpha = a; g.font = "900 16px " + FONT; const tw = g.measureText(toast.txt).width + 36;
     g.fillStyle = "#1b5e20"; rr((W - tw) / 2, H * .24, tw, 38, 19); g.fill(); text(toast.txt, W / 2, H * .24 + 19, 16, "#fff", "center", 900); g.globalAlpha = 1;
   }
-  if (S.tut < TUT.length && !paused) {
+  if (S.tut < TUT.length && !paused && !title) {
     const cw = Math.min(W - 24, 440);
     g.font = "800 15px " + FONT;
     const lines = wrapLines(TUT[S.tut].t, cw - 32);
@@ -1070,6 +1131,36 @@ function draw() {
     const dx = joy.x - joy.ox, dy = joy.y - joy.oy, d = Math.hypot(dx, dy), k = d > 50 ? 50 / d : 1;
     g.fillStyle = "rgba(255,255,255,.55)"; circ(joy.ox + dx * k, joy.oy + dy * k, 22);
   }
+}
+function startGame() { title = false; audioInit(); Music.start(); last = performance.now(); track("play"); }
+function drawTitle() {
+  const t = performance.now() / 1000;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, "rgba(74,20,140,.86)"); grd.addColorStop(1, "rgba(120,40,16,.9)");
+  g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  // striped canopy across the top, like a market stall
+  const nStripes = Math.max(8, Math.ceil(W / 56)), cw = W / nStripes;
+  for (let q = 0; q < nStripes; q++) { g.fillStyle = q % 2 ? "#fff1e3" : "#d84a35"; g.fillRect(q * cw, 0, cw, 34); g.beginPath(); g.arc(q * cw + cw / 2, 34, cw / 2, 0, Math.PI); g.fill(); }
+  const cy = Math.max(170, H * .36), big = Math.min(76, W / 6.2);
+  g.save(); g.translate(W / 2, cy - big * .62 + Math.sin(t * 2.2) * 4); g.rotate(-.03);
+  outlined("KIBANDA", 0, 0, big, "#ffcf3f", "#4a148c", 12); g.restore();
+  g.save(); g.translate(W / 2, cy + big * .38 + Math.sin(t * 2.2 + 1) * 4); g.rotate(.02);
+  outlined("EMPIRE", 0, 0, big * .9, "#ffffff", "#c62f22", 12); g.restore();
+  text("Run a Nairobi kiosk. Grow a market empire.", W / 2, cy + big * 1.15, Math.min(17, W / 24), "#ffe9c9", "center", 700);
+  // a row of produce bouncing under the title
+  const items = Math.min(8, Math.floor(W / 46));
+  for (let q = 0; q < items; q++) drawItem(q % NP, W / 2 + (q - (items - 1) / 2) * 44, cy + big * 1.15 + 46 + Math.abs(Math.sin(t * 3 + q * .7)) * -10, 1.7);
+  const bw = Math.min(260, W - 64), by = Math.min(H - 150, cy + big * 1.15 + 96), pulse = 1 + Math.sin(t * 4) * .03;
+  g.save(); g.translate(W / 2, by + 30); g.scale(pulse, pulse);
+  g.fillStyle = "#14692f"; rr(-bw / 2, -26, bw, 60, 30); g.fill();
+  g.fillStyle = "#1f9d48"; rr(-bw / 2, -30, bw, 60, 30); g.fill();
+  const fresh = S.tut === 0 && S.served === 0;
+  text(fresh ? "PLAY" : "CONTINUE", 0, 0, 26, "#fff", "center", 900); g.restore();
+  if (!fresh) text((S.level > 1 ? "Level " + S.level + " · " : "") + "Day " + S.day + " · " + S.coins.toLocaleString() + " coins", W / 2, by + 82, 13.5, "#ffe9c9", "center", 700);
+  const sw = 150; soundBox = { x: (W - sw) / 2, y: by + 102, w: sw, h: 38 };
+  g.fillStyle = "rgba(255,255,255,.14)"; rr(soundBox.x, soundBox.y, sw, 38, 19); g.fill();
+  text(muted ? "Sound: Off" : "Sound: On", W / 2, soundBox.y + 19, 14, "#fff", "center", 800);
+  text("Tap anywhere to start", W / 2, H - 22, 12, "rgba(255,255,255,.6)", "center", 600);
 }
 function drawPause() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1162,9 +1253,11 @@ function drawSummary() {
   g.fillStyle = "#1f9d48"; rr(x0 + 22, by, bw, 48, 24); g.fill();
   text(sm.going ? "Loading…" : "Start Day " + (sm.day + 1), W / 2, by + 24, 18, "#fff", "center", 900);
   g.globalAlpha = 1;
-  sm.shopBtn = { x: x0 + 22, y: by + 58, w: bw, h: 44 };
-  g.strokeStyle = "#1f9d48"; g.lineWidth = 2.5; rr(sm.shopBtn.x, sm.shopBtn.y, bw, 44, 22); g.stroke();
-  text(PORTAL ? "Watch an ad for free coins" : "Get coins in the Shop", W / 2, sm.shopBtn.y + 22, 15, "#1b5e20", "center", 800);
+  if (!noShop) {
+    sm.shopBtn = { x: x0 + 22, y: by + 58, w: bw, h: 44 };
+    g.strokeStyle = "#1f9d48"; g.lineWidth = 2.5; rr(sm.shopBtn.x, sm.shopBtn.y, bw, 44, 22); g.stroke();
+    text(PORTAL ? "Watch an ad for free coins" : "Get coins in the Shop", W / 2, sm.shopBtn.y + 22, 15, "#1b5e20", "center", 800);
+  }
 }
 
 /* ================= shop ================= */
@@ -1374,11 +1467,11 @@ async function watchAd() {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  const playing = !paused && !summary && !shopOpen && !adPlaying;
+  const playing = !paused && !summary && !shopOpen && !adPlaying && !title;
   if (playing !== lastPlaying) { lastPlaying = playing; Ads.gameplay(playing); }
-  if (!paused && !shopOpen && !adPlaying) update(dt);
+  if (!paused && !shopOpen && !adPlaying && !title) update(dt);
   draw();
-  if (summary) drawSummary(); else if (paused) drawPause();
+  if (title) drawTitle(); else if (summary) drawSummary(); else if (paused) drawPause();
   if (updateReady && !summary) drawUpdatePill();
   requestAnimationFrame(frame);
 }
@@ -1409,8 +1502,8 @@ function drawUpdatePill() {
 setTimeout(checkUpdate, 3000);
 setInterval(checkUpdate, 5 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden && !summary && !shopOpen) setPaused(true); last = performance.now(); });
-addEventListener("blur", () => { if (!paused && !summary && !shopOpen && !adPlaying) setPaused(true); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && !summary && !shopOpen && !title) setPaused(true); last = performance.now(); });
+addEventListener("blur", () => { if (!paused && !summary && !shopOpen && !adPlaying && !title) setPaused(true); });
 addEventListener("pagehide", save);
 requestAnimationFrame(frame);
 
@@ -1424,7 +1517,7 @@ if (!PORTAL && "serviceWorker" in navigator && location.protocol === "https:") n
 
 // test / debug hook
 window.KE = { S, P, stock, jiko, get custs() { return custs; }, get thief() { return thief; }, get summary() { return summary; }, get streak() { return streak; },
-  startMatatu, spawnThief, endDay, nextDay, openShop, closeShop, grant, levelUp, get PROD() { return PROD; }, openUpgrades, buyUpgrade, UPG, get helpers() { return helpers; }, get boda() { return boda; }, restartGame, doInstall, get confirmReset() { return confirmReset; }, get installHelp() { return installHelp; }, save, setPaused, solids, blocked, get paused() { return paused; } };
+  startMatatu, spawnThief, endDay, nextDay, openShop, closeShop, grant, levelUp, startGame, get title() { return title; }, get PROD() { return PROD; }, openUpgrades, buyUpgrade, UPG, get helpers() { return helpers; }, get boda() { return boda; }, restartGame, doInstall, get confirmReset() { return confirmReset; }, get installHelp() { return installHelp; }, save, setPaused, solids, blocked, get paused() { return paused; } };
 </script>
 </body>
 </html>

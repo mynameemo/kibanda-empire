@@ -1,7 +1,7 @@
 // Deploys the website version of Kibanda Empire to Cloudflare Pages.
 // Run from the project folder:  node tools/deploy.mjs
 // It stamps a fresh version into the game, the offline cache and version.json, so players' games notice
-// the update and show "New update · Tap to update". It also rebuilds the CrazyGames zip.
+// the update and show "New update · Tap to update". It also rebuilds the game-portal versions (see build-portals.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
@@ -21,6 +21,5 @@ stamp("sw.js", /const CACHE = "kibanda-[^"]*";/, `const CACHE = "kibanda-${v}";`
 fs.writeFileSync(path.join(pub, "version.json"), JSON.stringify({ v }) + "\n");
 console.log("Version", v);
 
-execSync("node tools/build-crazygames.mjs", { cwd: root, stdio: "inherit" });
-execSync(`powershell.exe -NoProfile -Command "Compress-Archive -Path 'dist\\kibanda-empire-crazygames\\index.html' -DestinationPath 'dist\\kibanda-empire-crazygames.zip' -Force"`, { cwd: root, stdio: "inherit" });
+execSync("node tools/build-portals.mjs", { cwd: root, stdio: "inherit" });
 execSync("npx -y wrangler@4 pages deploy public --project-name=kibanda-empire --branch=main --commit-dirty=true", { cwd: root, stdio: "inherit" });
