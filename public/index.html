@@ -87,7 +87,7 @@ const STALL_X = [300, 480, 660, 840, 300, 480, 660, 840], STALL_Y = 470, SUP_Y =
 const TILL = { x: 130, y: 490 }, CASH = { x: 130, y: 432 };
 const CAPS = [4, 6, 8, 11, 14, 16, 18, 20, 22], SPEEDS = [155, 185, 215, 245, 265, 285, 300, 315, 330];
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
-const GAME_VERSION = "20261202060530"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
+const GAME_VERSION = "20261202143413"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
 
 /* ================= save ================= */
 const SAVE_KEY = "kibanda-empire-v1";
@@ -1188,6 +1188,7 @@ function draw() {
   if (S.tut < TUT.length) { tgt = TUT[S.tut].tg(); drawArrow(tgt[0], tgt[1]); }
 
   /* ---------- HUD (screen space) ---------- */
+  if (window.KE_NOHUD) return;   // used only when making clean cover images
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.fillStyle = "rgba(43,22,10,.78)"; rr(12, 14, 150, 42, 21); g.fill();
   coin(34, 35, 12 * (1 + .35 * pillBump)); text(String(Math.round(coinShow)), 54, 35, 20, "#fff", "left", 900);
