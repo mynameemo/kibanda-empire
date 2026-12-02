@@ -87,7 +87,7 @@ const STALL_X = [300, 480, 660, 840, 300, 480, 660, 840], STALL_Y = 470, SUP_Y =
 const TILL = { x: 130, y: 490 }, CASH = { x: 130, y: 432 };
 const CAPS = [4, 6, 8, 11, 14, 16, 18, 20, 22], SPEEDS = [155, 185, 215, 245, 265, 285, 300, 315, 330];
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
-const GAME_VERSION = "20261201153423"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
+const GAME_VERSION = "20261202060103"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
 
 /* ================= save ================= */
 const SAVE_KEY = "kibanda-empire-v1";
@@ -605,14 +605,17 @@ function updTill(dt) {
     serveT = 0; queue.shift();
     streak = c.wt < 7 ? streak + 1 : 0;
     S.ds.streak = Math.max(S.ds.streak, streak);
-    const mult = 1 + Math.min(streak, 20) * .025;
-    const earn = Math.round(PROD[c.want].price * c.need * mult * (c.kind === "tourist" ? 2 : 1) * priceMult() * (S.level === 1 && S.day === 1 ? 2 : 1));   // Day 1: grand opening, double earnings
+    // Customers pay exactly the price shown on the stall (x3 for Mama Mboga, x2 for tourists, both clearly labelled).
+    // Bonuses are separate, labelled payments, never hidden multipliers.
+    const unit = Math.round(PROD[c.want].price * priceMult());
+    const earn = unit * c.need * (c.kind === "tourist" ? 2 : 1);
     S.coins += earn; S.served++; S.ds.served++; S.ds.earn += earn; S.ds.sold[c.want] += c.need;
     floatTxt(TILL.x + 20, TILL.y - 30, "+" + earn);
-    if (S.level === 1 && S.day === 1 && S.served < 3) floatTxt(TILL.x + 20, TILL.y - 58, "Grand opening x2!", "#ffcf3f");
     coinFly.push({ x: (TILL.x + 20 - camX) * SC, y: (TILL.y - 30 - camY) * SC, t: 0 });
     if (c.kind === "tourist") floatTxt(TILL.x + 20, TILL.y - 58, "Tourist pays double!", "#9be7ff");
-    if (streak >= 3 && streak % 5 === 0) floatTxt(P.x, P.y - 80, "Haraka x" + mult.toFixed(2) + "!", "#ffcf3f");
+    else if (c.need > 1) floatTxt(TILL.x + 20, TILL.y - 58, "Mama Mboga bought 3!", "#ffe0b2");
+    if (S.level === 1 && S.served === 1) { const gift = 50; S.coins += gift; S.ds.earn += gift; toast = { txt: "Grand opening gift: +" + gift + " coins", t: 0 }; }
+    if (streak > 0 && streak % 10 === 0) { const bonus = Math.round(25 * lvlMult()); S.coins += bonus; S.ds.earn += bonus; toast = { txt: "Haraka bonus! 10 in a row: +" + bonus + " coins", t: 0 }; }
     sfx.kaching(); leave(c, false);
     if (S.served === 25 || S.served === 100 || S.served === 500) track("served-" + S.served);
     checkGoals();
@@ -1228,7 +1231,7 @@ function draw() {
     // streak (just above the goals)
     if (streak >= 2) {
       const sw = 196, sy = gTop - 40; g.fillStyle = "rgba(198,47,34,.9)"; rr(12, sy, sw, 32, 16); g.fill();
-      text("Haraka streak " + streak + " · x" + (1 + Math.min(streak, 20) * .025).toFixed(2), 12 + sw / 2, sy + 16, 13, "#fff", "center", 800);
+      text("Haraka streak " + streak + " · bonus at " + (Math.floor(streak / 10) + 1) * 10, 12 + sw / 2, sy + 16, 13, "#fff", "center", 800);
     }
     g.globalAlpha = 1;
   }
