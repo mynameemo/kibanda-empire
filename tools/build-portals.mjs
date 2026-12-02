@@ -5,6 +5,7 @@
 //   dist/kibanda-empire-crazygames/        CrazyGames SDK: rewarded ad for coins, ad between days, cloud save
 //   dist/kibanda-empire-gamedistribution/  GameDistribution SDK: same ads (needs your game ID in tools/portals.json)
 //   dist/kibanda-empire-itch/              itch.io: the full game, no ads and no shop
+// CrazyGames ads stay off until "crazygamesAds": true in tools/portals.json (Basic Launch has no ads; turn on for Full Launch).
 // All portal builds drop the Paystack shop, GoatCounter, the offline service worker and the install manifest.
 import fs from "node:fs";
 import path from "node:path";
@@ -33,7 +34,7 @@ function base() {
 const marker = "<title>Kibanda Empire</title>";
 const gdId = String(cfg.gamedistributionGameId || "").trim();
 const targets = {
-  crazygames: `<script>window.KE_PORTAL = "crazygames";</script>\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>`,
+  crazygames: `<script>window.KE_PORTAL = "crazygames";${cfg.crazygamesAds ? "" : " window.KE_NO_ADS = true;"}</script>\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>`,
   gamedistribution: `<script>window.KE_PORTAL = "gamedistribution";
 window["GD_OPTIONS"] = { gameId: ${JSON.stringify(gdId || "PUT-YOUR-GAMEDISTRIBUTION-GAME-ID-HERE")}, onEvent: function (event) { if (window.KE_GD_EVENT) window.KE_GD_EVENT(event); } };
 (function (d, s, id) { var js, fjs = d.getElementsByTagName(s)[0]; if (d.getElementById(id)) return; js = d.createElement(s); js.id = id; js.src = "https://html5.api.gamedistribution.com/main.min.js"; fjs.parentNode.insertBefore(js, fjs); }(document, "script", "gamedistribution-jssdk"));</script>`,

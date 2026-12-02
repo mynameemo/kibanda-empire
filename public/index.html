@@ -87,7 +87,7 @@ const STALL_X = [300, 480, 660, 840, 300, 480, 660, 840], STALL_Y = 470, SUP_Y =
 const TILL = { x: 130, y: 490 }, CASH = { x: 130, y: 432 };
 const CAPS = [4, 6, 8, 11, 14, 16, 18, 20, 22], SPEEDS = [155, 185, 215, 245, 265, 285, 300, 315, 330];
 const DAY_LEN = 150, COOK_T = 6, BURN_T = 10, JIKO_N = 6, JIKO = 2;
-const GAME_VERSION = "20261202060103"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
+const GAME_VERSION = "20261202060530"; // stamped by tools/deploy.mjs on every deploy; the game compares it with version.json to offer updates
 
 /* ================= save ================= */
 const SAVE_KEY = "kibanda-empire-v1";
@@ -138,7 +138,8 @@ let custs = [], queue = [], floats = [], parts = [];
 let helpers = [], boda = null, mat = null, banner = null, thief = null, summary = null, toast = null;
 const jiko = { st: "cook", t: 0, n: 0 };
 let streak = 0, tutA = 1, paused = false;
-let title = !/notitle/.test(location.search), soundBox = { x: 0, y: 0, w: 0, h: 0 };   // title screen on every start
+// Title screen on the website only: game portals already show their own Play button before the game loads.
+let title = !window.KE_PORTAL && !/notitle/.test(location.search), soundBox = { x: 0, y: 0, w: 0, h: 0 };
 let bodaT = 20, radioT = 4, boardLatch = false;
 let coinFly = [], pillBump = 0, shake = 0;
 const stallPop = new Array(8).fill(0);
@@ -162,7 +163,8 @@ function track(name) {
 // The CrazyGames build sets window.KE_PORTAL = "crazygames" and loads their SDK. The website build uses the Paystack shop instead.
 const PORTAL = window.KE_PORTAL || "";
 let adPlaying = false, lastPlaying = null, sdkMuted = false, gdRewarded = false;
-const noShop = PORTAL === "itch"; // itch.io: no payments and no ads, so no shop
+// No shop on itch.io (no payments, no ads), nor while a portal has ads switched off (CrazyGames Basic Launch).
+const noShop = PORTAL === "itch" || !!window.KE_NO_ADS;
 // replaces the current game with a saved one (used for CrazyGames cloud saves)
 function applySave(s) {
   if (!s || !Array.isArray(s.st)) return;
@@ -221,7 +223,11 @@ window.KE_GD_EVENT = ev => {
 /* ================= audio ================= */
 let AC = null, muted = false;
 try { muted = localStorage.getItem(SAVE_KEY + "-mute") === "1"; } catch (e) {}
-function audioInit() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === "suspended") AC.resume(); }
+function audioInit() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (AC && AC.state === "suspended") AC.resume();
+  if (AC && !title) Music.start();   // without a title screen (portals), music starts on the first tap or key
+}
 function tone(f, d, type, v, when) {
   if (!AC || muted || sdkMuted || adPlaying) return;
   const t = AC.currentTime + (when || 0), o = AC.createOscillator(), gn = AC.createGain();
@@ -464,7 +470,7 @@ function endDay() {
 function nextDay() {
   if (!summary || summary.going) return;
   summary.going = 1;
-  if (PORTAL) Ads.show("midgame").then(advanceDay); else advanceDay();
+  if (PORTAL && !window.KE_NO_ADS) Ads.show("midgame").then(advanceDay); else advanceDay();
 }
 function advanceDay() {
   S.day++; S.dayT = 0; S.ds = newDayStats(); S.goals = makeGoals();
